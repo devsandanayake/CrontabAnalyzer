@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fafafa;
+  --surface: #ffffff;
+  --foreground: #18181b;
+  --muted: #71717a;
+  --border: #e4e4e7;
+
+  /* Sequential blue ramp for the heatmap: near-zero recedes toward the surface. */
+  --heat-0: #f4f4f5;
+  --heat-1: #cce3fd;
+  --heat-2: #9dc8f7;
+  --heat-3: #6aabf1;
+  --heat-4: #338ced;
+  --heat-5: #1b64be;
+  --heat-6: #0e3d7e;
+
+  /* Status colors, always shown with an icon and a label. */
+  --status-critical: #dc3c3d;
+  --status-warning: #fbb315;
+  --status-info: #6b7280;
+  --status-good: #0aac23;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #111111;
+    --surface: #191919;
+    --foreground: #ededed;
+    --muted: #a1a1aa;
+    --border: #2e2e33;
+
+    /* Dark mode has its own steps: low counts sit near the dark surface. */
+    --heat-0: #222225;
+    --heat-1: #0e3d7e;
+    --heat-2: #1757ac;
+    --heat-3: #2370cd;
+    --heat-4: #338ced;
+    --heat-5: #6aabf1;
+    --heat-6: #b6d5f8;
+
+    --status-info: #9ca3af;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}

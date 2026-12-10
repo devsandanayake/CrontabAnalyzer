@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Go
+/backend/bin/
+*.test
+*.out
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts

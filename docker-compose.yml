@@ -1,0 +1,32 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      PORT: "8080"
+      CORS_ORIGINS: "http://localhost:3000"
+      # Next.js forwards X-Forwarded-For as the client sent it and does not add
+      # the client IP, so the header can be forged. Leave this "false" unless a
+      # reverse proxy you run (nginx, Caddy, a cloud load balancer) in front of
+      # the frontend appends the real client IP. While it is "false", requests
+      # coming through the frontend share one AI rate-limit bucket.
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+      AI_RATE_PER_MINUTE: ${AI_RATE_PER_MINUTE:-6}
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:8080
+    environment:
+      BACKEND_URL: http://backend:8080
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
