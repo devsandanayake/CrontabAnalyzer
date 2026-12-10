@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crontab Analyzer: see your whole crontab at once</title>
+  <meta name="description" content="Open-source tool that reads a whole crontab and shows when every job runs, which jobs collide, where the load piles up, and the classic cron mistakes.">
+  <meta property="og:title" content="Crontab Analyzer">
+  <meta property="og:description" content="See when every cron job runs, find jobs that collide, and catch classic cron mistakes. Open source, self-hosted.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%231b64be' stroke-width='3'/%3E%3Cpath d='M16 9v7l5 3' fill='none' stroke='%231b64be' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --fg: #18181b;
+      --muted: #5f5f68;
+      --border: #e4e4e7;
+      --accent: #1b64be;
+      --accent-fg: #ffffff;
+      --code-bg: #f4f4f5;
+      --heat-0: #f4f4f5; --heat-1: #9dc8f7; --heat-2: #1b64be;
+      --critical: #dc3c3d; --warning: #b77d00; --info: #6b7280; --good: #0a8a1f;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111111;
+        --surface: #191919;
+        --fg: #ededed;
+        --muted: #a1a1aa;
+        --border: #2e2e33;
+        --accent: #6aabf1;
+        --accent-fg: #0b1a2e;
+        --code-bg: #1f1f22;
+        --heat-0: #222225; --heat-1: #1757ac; --heat-2: #6aabf1;
+        --warning: #fbb315; --info: #9ca3af; --good: #3ccf55;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); }
+    a:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    code, pre { font-family: var(--mono); font-size: 0.875em; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+    header.top { border-bottom: 1px solid var(--border); }
+    header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--fg); text-decoration: none; }
+    .brand svg { width: 22px; height: 22px; }
+    nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 0.9375rem; }
+    nav a:hover { color: var(--fg); }
+
+    .hero { padding: 72px 0 48px; }
+    .hero h1 { font-size: clamp(2rem, 4.5vw, 3rem); line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 16px; max-width: 18ch; }
+    .hero p.lede { font-size: 1.1875rem; color: var(--muted); max-width: 60ch; margin: 0 0 28px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 18px; border-radius: 8px; font-weight: 500; text-decoration: none;
+      border: 1px solid var(--border); color: var(--fg); background: var(--surface);
+    }
+    .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+    .btn svg { width: 18px; height: 18px; }
+    .meta { margin-top: 20px; color: var(--muted); font-size: 0.875rem; }
+
+    section { padding: 48px 0; }
+    section h2 { font-size: 1.5rem; letter-spacing: -0.01em; margin: 0 0 8px; }
+    section p.sub { color: var(--muted); margin: 0 0 28px; max-width: 65ch; }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+
+    /* Example */
+    .example { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; align-items: start; }
+    .example pre {
+      margin: 0; padding: 18px 20px; overflow-x: auto; line-height: 1.65;
+      background: var(--code-bg); border-radius: 12px; border: 1px solid var(--border);
+    }
+    .example pre .c { color: var(--muted); }
+    .example pre .n { color: var(--muted); user-select: none; display: inline-block; width: 2ch; text-align: right; margin-right: 1.5ch; }
+    .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; margin: 0 0 10px; }
+    .report { padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+    .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .tile { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    .tile b { display: block; font-size: 1.5rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .tile span { font-size: 0.8125rem; color: var(--muted); }
+
+    .heat { display: grid; grid-template-columns: 30px repeat(24, minmax(0, 1fr)); gap: 2px; font-size: 0.6875rem; color: var(--muted); }
+    .heat .cell { aspect-ratio: 1; border-radius: 2px; background: var(--heat-0); }
+    .heat .l1 { background: var(--heat-1); }
+    .heat .l2 { background: var(--heat-2); }
+    .heat .d { align-self: center; }
+    .heat .h { text-align: center; }
+    .legend { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--muted); margin-top: 8px; }
+    .legend i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; margin-left: 6px; }
+    .note { margin: 4px 0 0; font-size: 0.75rem; color: var(--muted); }
+
+    ul.findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    ul.findings li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; font-size: 0.9375rem; }
+    .sev { display: inline-flex; align-items: center; gap: 5px; font-size: 0.75rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; margin-top: 2px; }
+    .sev svg { width: 12px; height: 12px; }
+    .sev.warning { color: var(--warning); }
+    .sev.info { color: var(--info); }
+    ul.findings .ln { color: var(--muted); font-family: var(--mono); font-size: 0.8125rem; }
+
+    /* Features */
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .feature { padding: 20px; }
+    .feature h3 { font-size: 1rem; margin: 0 0 6px; }
+    .feature p { margin: 0; color: var(--muted); font-size: 0.9375rem; }
+
+    /* Quick start */
+    .steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .step { padding: 20px; }
+    .step h3 { font-size: 1rem; margin: 0 0 4px; }
+    .step p { margin: 0 0 12px; color: var(--muted); font-size: 0.9375rem; }
+    .step pre { margin: 0; padding: 14px 16px; background: var(--code-bg); border-radius: 8px; overflow-x: auto; line-height: 1.6; }
+
+    /* Checks */
+    table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+    tr:last-child td { border-bottom: 0; }
+    td code { white-space: nowrap; }
+    .table-wrap { overflow-x: auto; }
+
+    footer { border-top: 1px solid var(--border); padding: 28px 0 40px; color: var(--muted); font-size: 0.875rem; margin-top: 24px; }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+    footer a { color: var(--muted); }
+
+    @media (max-width: 860px) {
+      .example, .steps { grid-template-columns: minmax(0, 1fr); }
+      .features { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 560px) {
+      nav a:not(.gh) { display: none; }
+      .features { grid-template-columns: 1fr; }
+      .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .heat { gap: 1px; font-size: 0.625rem; }
+      .hero { padding-top: 48px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="3"/><path d="M16 9v7l5 3" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/></svg>
+        Crontab Analyzer
+      </a>
+      <nav aria-label="Main">
+        <a href="#example">Example</a>
+        <a href="#quick-start">Quick start</a>
+        <a href="#checks">Checks</a>
+        <a class="gh" href="https://github.com/devsandanayake/CrontabAnalyzer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero"><div class="wrap">
+      <h1>See your whole crontab at once.</h1>
+      <p class="lede">Paste a crontab and see when every job runs, which jobs start at the same minute, where the load piles up, and the classic cron mistakes that break jobs without warning. Open source and self-hosted.</p>
+      <div class="actions">
+        <a class="btn primary" href="#quick-start">Run it with Docker</a>
+        <a class="btn" href="https://github.com/devsandanayake/CrontabAnalyzer">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          View on GitHub
+        </a>
+      </div>
+      <p class="meta">Apache-2.0 · Go backend · Next.js UI · Docker images for amd64 and arm64</p>
+    </div></div>
+
+    <section id="example">
+      <div class="wrap">
+        <h2>One crontab, one report</h2>
+        <p class="sub">Tools like crontab.guru explain one expression at a time. Crontab Analyzer reads the whole file. This is its real output for the sample crontab that ships with the app, over a 7-day window.</p>
+        <div class="example">
+          <div>
+            <p class="label">Input</p>
+<pre aria-label="Sample crontab"><code><span class="n">1</span>SHELL=/bin/bash
+<span class="n">2</span>MAILTO=ops@example.com
+<span class="n">3</span>
+<span class="n">4</span><span class="c"># Nightly database backup</span>
+<span class="n">5</span>0 2 * * * /usr/local/bin/backup.sh --full &gt;&gt; /var/log/backup.log 2&gt;&amp;1
+<span class="n">6</span>
+<span class="n">7</span><span class="c"># Sales report email</span>
+<span class="n">8</span>0 2 * * 1-5 /opt/reports/daily_sales.py
+<span class="n">9</span>
+<span class="n">10</span><span class="c"># Clear old uploads</span>
+<span class="n">11</span>30 3 * * 0 rm -rf $UPLOAD_DIR/tmp/*
+<span class="n">12</span>
+<span class="n">13</span><span class="c"># Health check</span>
+<span class="n">14</span>*/5 * * * * curl -fsS https://example.com/health &gt; /dev/null
+<span class="n">15</span>
+<span class="n">16</span><span class="c"># Archive logs on the 1st and every Monday</span>
+<span class="n">17</span>0 4 1 * 1 tar czf /backups/logs-$(date +%F).tgz /var/log/app
+<span class="n">18</span>
+<span class="n">19</span><span class="c"># Sync to S3</span>
+<span class="n">20</span>0 */6 * * * aws s3 sync /data s3://company-backups --delete
+<span class="n">21</span>
+<span class="n">22</span>@reboot /opt/app/start.sh</code></pre>
+          </div>
+          <div>
+            <p class="label">Report</p>
+            <div class="card report">
+              <div class="tiles">
+                <div class="tile"><b>7</b><span>jobs</span></div>
+                <div class="tile"><b>2,058</b><span>runs in 7 days</span></div>
+                <div class="tile"><b>6</b><span>overlapping pairs</span></div>
+                <div class="tile"><b>3</b><span>warnings</span></div>
+              </div>
+
+              <div>
+                <p class="label">Runs by weekday and hour (UTC)</p>
+                <div class="heat" id="heat" role="img" aria-label="Heatmap of job starts by weekday and hour. The busiest slot is 02:00 Monday to Friday, when the backup and the sales report start together. Other starts are spread at 00:00, 06:00, 12:00 and 18:00 from the S3 sync, plus 04:00 Monday and 03:00 Sunday."></div>
+                <div class="legend" aria-hidden="true">Job starts: <i style="background:var(--heat-0)"></i>0 <i style="background:var(--heat-1)"></i>1 <i style="background:var(--heat-2)"></i>2</div>
+                <p class="note">The every-5-minutes health check is left out so the other jobs stay visible.</p>
+              </div>
+
+              <div>
+                <p class="label">Findings</p>
+                <ul class="findings">
+                  <li><span class="sev warning"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11 10.5H1Z" fill="currentColor"/></svg>Warning</span><span><span class="ln">lines 5 + 8</span> The backup and the sales report both start at 02:00 on weekdays.</span></li>
+                  <li><span class="sev warning"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11 10.5H1Z" fill="currentColor"/></svg>Warning</span><span><span class="ln">line 11</span> Uses <code>rm -rf</code>. Make sure the path can never be empty.</span></li>
+                  <li><span class="sev warning"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11 10.5H1Z" fill="currentColor"/></svg>Warning</span><span><span class="ln">line 17</span> Day-of-month and day-of-week are both set, so cron runs when <em>either</em> matches.</span></li>
+                  <li><span class="sev warning"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11 10.5H1Z" fill="currentColor"/></svg>Warning</span><span><span class="ln">line 17</span> Unescaped <code>%</code> becomes a newline, which breaks <code>date +%F</code>. Write <code>\%</code>.</span></li>
+                  <li><span class="sev info"><svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="currentColor"/></svg>Info</span><span><span class="ln">line 14</span> Runs every 5 minutes without <code>flock</code>, so slow runs can pile up.</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <h2>What it shows</h2>
+        <p class="sub">Everything except AI review runs on your own server, with no outside calls.</p>
+        <div class="features">
+          <div class="card feature"><h3>When every job runs</h3><p>Plain-English schedules and the next runs, in any time zone, including <code>CRON_TZ</code>.</p></div>
+          <div class="card feature"><h3>Which jobs collide</h3><p>Pairs of jobs that start in the same minute, and the busiest minutes in the window.</p></div>
+          <div class="card feature"><h3>Where load piles up</h3><p>A weekday × hour heatmap of job starts.</p></div>
+          <div class="card feature"><h3>What could go wrong</h3><p>Lint checks for the cron mistakes that fail silently: <code>%</code>, day-of-month OR day-of-week, missing <code>PATH</code>.</p></div>
+          <div class="card feature"><h3>Secrets stay masked</h3><p>Passwords and tokens in commands are flagged, and masked before anything leaves the server.</p></div>
+          <div class="card feature"><h3>AI review (optional)</h3><p>Add an Anthropic API key and Claude explains each command, rates its risk and suggests fixes.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="quick-start">
+      <div class="wrap">
+        <h2>Quick start</h2>
+        <p class="sub">The release images are on GitHub Packages for linux/amd64 and linux/arm64. Open <code>http://localhost:3000</code> when they're up.</p>
+        <div class="steps">
+          <div class="card step">
+            <h3>Docker (recommended)</h3>
+            <p>Pulls the published images. Nothing to build.</p>
+<pre><code>curl -fsSLO https://raw.githubusercontent.com/devsandanayake/CrontabAnalyzer/master/docker-compose.ghcr.yml
+docker compose -f docker-compose.ghcr.yml up</code></pre>
+          </div>
+          <div class="card step">
+            <h3>From source</h3>
+            <p>Needs Go 1.27+, Node 24+ and pnpm.</p>
+<pre><code>git clone https://github.com/devsandanayake/CrontabAnalyzer.git
+cd CrontabAnalyzer
+(cd frontend &amp;&amp; pnpm install)
+make dev</code></pre>
+          </div>
+          <div class="card step">
+            <h3>Turn on AI review</h3>
+            <p>Put a key from the Claude Console in <code>.env</code> next to the compose file.</p>
+<pre><code>echo "ANTHROPIC_API_KEY=sk-ant-..." &gt; .env</code></pre>
+          </div>
+          <div class="card step">
+            <h3>Use the API</h3>
+            <p>The backend is a plain HTTP API you can call from scripts and CI.</p>
+<pre><code>curl -X POST localhost:8080/api/v1/analyze \
+  -H 'Content-Type: application/json' \
+  -d '{"crontab": "0 2 * * * /backup.sh", "format": "user"}'</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="checks">
+      <div class="wrap">
+        <h2>What it checks</h2>
+        <p class="sub">Handles <code>@daily</code>-style shortcuts, <code>@reboot</code>, Sunday as <code>7</code>, month and weekday names, <code>CRON_TZ</code>, and system crontabs with a user column.</p>
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th scope="col">Check</th><th scope="col">Severity</th><th scope="col">Finding</th></tr></thead>
+            <tbody>
+              <tr><td><code>invalid_line</code></td><td>error</td><td>The line can't be parsed</td></tr>
+              <tr><td><code>never_runs</code></td><td>error</td><td>The schedule never fires, such as 30 February</td></tr>
+              <tr><td><code>bad_cron_tz</code></td><td>error</td><td><code>CRON_TZ</code> isn't a known time zone</td></tr>
+              <tr><td><code>dom_dow_or</code></td><td>warning</td><td>Day-of-month and day-of-week are both set, so cron runs when either matches</td></tr>
+              <tr><td><code>unescaped_percent</code></td><td>warning</td><td><code>%</code> in the command becomes a newline</td></tr>
+              <tr><td><code>secret_in_command</code></td><td>warning</td><td>A password or token is visible in the crontab</td></tr>
+              <tr><td><code>destructive_command</code></td><td>warning</td><td><code>rm -rf</code> in the command</td></tr>
+              <tr><td><code>duplicate_job</code></td><td>warning</td><td>Same schedule and command twice</td></tr>
+              <tr><td><code>output_not_redirected</code></td><td>info</td><td>No redirect and no <code>MAILTO</code>, so output is mailed or lost</td></tr>
+              <tr><td><code>relative_command</code></td><td>info</td><td>The command isn't an absolute path and <code>PATH</code> isn't set</td></tr>
+              <tr><td><code>no_lock</code></td><td>info</td><td>Runs every 5 minutes or more often without <code>flock</code></td></tr>
+              <tr><td><code>short_months</code></td><td>info</td><td>Days 29–31 are skipped in shorter months</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>Crontab Analyzer is open source under the <a href="https://github.com/devsandanayake/CrontabAnalyzer/blob/master/LICENSE">Apache License 2.0</a>.</span>
+      <span>
+        <a href="https://github.com/devsandanayake/CrontabAnalyzer/releases">Releases</a> ·
+        <a href="https://github.com/devsandanayake?tab=packages&amp;repo_name=CrontabAnalyzer">Docker images</a> ·
+        <a href="https://github.com/devsandanayake/CrontabAnalyzer/issues">Issues</a>
+      </span>
+    </div>
+  </footer>
+
+  <script>
+    // Real heatmap from the analyzer for the sample crontab (regular jobs only), Monday first.
+    const grid = [
+      [1,0,2,0,1,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0],
+      [1,0,2,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0],
+      [1,0,2,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0],
+      [1,0,2,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0],
+      [1,0,2,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0],
+      [1,0,1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0],
+      [1,0,1,1,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0]
+    ];
+    const days = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+    const el = document.getElementById("heat");
+    el.appendChild(document.createElement("span"));
+    for (let h = 0; h < 24; h++) {
+      const s = document.createElement("span");
+      s.className = "h";
+      s.textContent = h % 6 === 0 ? String(h).padStart(2, "0") : "";
+      el.appendChild(s);
+    }
+    grid.forEach((row, d) => {
+      const lab = document.createElement("span");
+      lab.className = "d";
+      lab.textContent = days[d];
+      el.appendChild(lab);
+      row.forEach((n, h) => {
+        const c = document.createElement("span");
+        c.className = "cell" + (n ? " l" + n : "");
+        c.title = days[d] + " " + String(h).padStart(2, "0") + ":00 · " + n + (n === 1 ? " job start" : " job starts");
+        el.appendChild(c);
+      });
+    });
+  </script>
+</body>
+</html>

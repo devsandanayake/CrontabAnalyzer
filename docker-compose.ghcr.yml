@@ -1,0 +1,30 @@
+# Runs the published images from GitHub Packages, with nothing to build.
+#
+#   docker compose -f docker-compose.ghcr.yml up
+#
+# Pin a release with VERSION=0.1.0 (default: latest). For AI review, put
+# ANTHROPIC_API_KEY in a .env file next to this one (see .env.example).
+# To build from source instead, use docker-compose.yml.
+
+services:
+  backend:
+    image: ghcr.io/devsandanayake/crontabanalyzer-backend:${VERSION:-latest}
+    environment:
+      PORT: "8080"
+      CORS_ORIGINS: "http://localhost:3000"
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+      AI_RATE_PER_MINUTE: ${AI_RATE_PER_MINUTE:-6}
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  frontend:
+    # Built to proxy /api/* to http://backend:8080, so keep the service name "backend".
+    image: ghcr.io/devsandanayake/crontabanalyzer-frontend:${VERSION:-latest}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped

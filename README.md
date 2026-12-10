@@ -1,5 +1,11 @@
 # Crontab Analyzer
 
+[![CI](https://github.com/devsandanayake/CrontabAnalyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/devsandanayake/CrontabAnalyzer/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/devsandanayake/CrontabAnalyzer)](https://github.com/devsandanayake/CrontabAnalyzer/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+**Website:** <https://devsandanayake.github.io/CrontabAnalyzer/>
+
 Paste a crontab and see:
 
 - **When every job runs**: plain-English schedules and the next runs, in any time zone.
@@ -22,6 +28,21 @@ backend/    Go 1.27. The HTTP API and all analysis logic.
 ```
 
 `internal/crontab` has no HTTP or AI dependencies, so a CLI or a server agent can reuse it later.
+
+## Run it with Docker
+
+Every release publishes two images to GitHub Packages, for linux/amd64 and linux/arm64:
+
+- `ghcr.io/devsandanayake/crontabanalyzer-backend`
+- `ghcr.io/devsandanayake/crontabanalyzer-frontend`
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/devsandanayake/CrontabAnalyzer/master/docker-compose.ghcr.yml
+docker compose -f docker-compose.ghcr.yml up        # latest release
+VERSION=0.1.0 docker compose -f docker-compose.ghcr.yml up   # a specific release
+```
+
+Then open <http://localhost:3000>. Put `ANTHROPIC_API_KEY` in a `.env` file next to the compose file to turn on AI review.
 
 ## Run it locally
 
@@ -101,6 +122,20 @@ Cron details handled: `@daily`-style shortcuts, `@reboot`, Sunday as `7`, month 
 make test    # go vet + go test, then eslint + next build
 ```
 
+CI runs the same checks on every push and pull request.
+
+### Releasing
+
+Push a version tag. The [release workflow](.github/workflows/release.yml) runs CI, pushes multi-arch images to GitHub Packages, builds backend binaries for Linux, macOS and Windows, and creates the GitHub release:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+A tag with a hyphen, such as `v0.2.0-rc.1`, becomes a pre-release and doesn't move the `latest` image tag.
+
+The website in [`site/`](site/) is deployed to GitHub Pages when it changes on `master`.
+
 ## Roadmap
 
 - CLI: `crontab -l | crontab-analyzer`
@@ -111,4 +146,4 @@ make test    # go vet + go test, then eslint + next build
 
 ## License
 
-Not chosen yet.
+[Apache License 2.0](LICENSE).
